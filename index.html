@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0f172a">
+  <title>এডমিন / প্রধান শিক্ষক ড্যাশবোর্ড | Smart Attendance</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .app-header { background: linear-gradient(135deg, #0f172a, #1e3a8a); }
+  </style>
+</head>
+<body>
+
+  <header class="app-header">
+    <h1>🛡️ প্রধান শিক্ষক / এডমিন ড্যাশবোর্ড</h1>
+    <div style="display: flex; gap: 8px; align-items: center;">
+      <span class="badge-role" id="live-indicator">🟢 লাইভ মনিটরিং</span>
+    </div>
+  </header>
+
+  <div class="container">
+
+    <!-- MAIN ADMIN DASHBOARD VIEW -->
+    <div id="admin-main-view">
+
+      <!-- Date Filter & Backup Controls -->
+      <div class="card">
+        <div class="controls-bar">
+          <div class="form-group" style="max-width: 210px;">
+            <label for="admin-date">তারিখ নির্বাচন করুন (লাইভ রিপোর্ট)</label>
+            <input type="date" id="admin-date" onchange="renderAdminDashboard()">
+          </div>
+
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto;">
+            <button class="btn btn-primary btn-sm" onclick="exportAllClassesCSV(adminDate)">📊 সকল শ্রেণির CSV</button>
+            <button class="btn btn-outline btn-sm" onclick="window.print()">🖨️ সম্পূর্ণ রিপোর্ট PDF</button>
+            <button class="btn btn-outline btn-sm" onclick="downloadBackupJSON()">💾 ব্যাকআপ (Backup)</button>
+            <label class="btn btn-outline btn-sm" style="cursor: pointer; margin: 0;">
+              📂 রিস্টোর (Restore)
+              <input type="file" accept=".json" style="display: none;" onchange="handleRestore(this)">
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Overall School Statistics -->
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-label">মোট শিক্ষার্থী (প্লে - ১০ম)</div>
+          <div class="stat-value" id="stat-total-students">0</div>
+        </div>
+        <div class="stat-box present">
+          <div class="stat-label">আজ মোট উপস্থিত (P)</div>
+          <div class="stat-value" id="stat-total-present">0</div>
+        </div>
+        <div class="stat-box absent">
+          <div class="stat-label">আজ মোট অনুপস্থিত (A)</div>
+          <div class="stat-value" id="stat-total-absent">0</div>
+        </div>
+        <div class="stat-box rate">
+          <div class="stat-label">উপস্থিতির হার (%)</div>
+          <div class="stat-value" id="stat-attendance-rate">0%</div>
+        </div>
+      </div>
+
+      <!-- Visual Attendance Statistics Bar Chart (Pure CSS/HTML for fast, offline-ready mobile app compatibility) -->
+      <div class="card">
+        <div class="card-title">
+          <span>📊 শ্রেণিভিত্তিক উপস্থিতি ও অনুপস্থিতির পরিসংখ্যান</span>
+          <span style="font-size: 0.85rem; color: var(--text-muted);" id="admin-day-status"></span>
+        </div>
+        <div id="class-stats-bars" style="display: flex; flex-direction: column; gap: 12px;"></div>
+      </div>
+
+      <!-- Live Class-wise Overview Table + Direct Entry into Any Class -->
+      <div class="card">
+        <div class="card-title">
+          <span>🏫 সকল শ্রেণির লাইভ হাজিরা বোর্ড (যেকোনো শ্রেণিতে প্রবেশ করুন)</span>
+        </div>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>শ্রেণি</th>
+                <th>মোট ছাত্র</th>
+                <th>উপস্থিত (P)</th>
+                <th>অনুপস্থিত (A)</th>
+                <th>বাকি আছে</th>
+                <th>উপস্থিতির হার</th>
+                <th>অ্যাকশন</th>
+              </tr>
+            </thead>
+            <tbody id="admin-classes-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ADMIN DIRECT CLASS VIEW (Admin can enter any class & manage attendance/students) -->
+    <div id="admin-class-detail-view" style="display: none;">
+      <div class="controls-bar">
+        <button class="btn btn-outline" onclick="closeAdminClassView()">⬅️ এডমিন ড্যাশবোর্ডে ফিরুন</button>
+        <h2 id="admin-detail-class-title" style="font-size: 1.25rem; color: var(--primary); flex: 1;">শ্রেণি</h2>
+        <button class="btn btn-primary" onclick="openAdminAddModal()">➕ নতুন ছাত্র যুক্ত করুন</button>
+      </div>
+
+      <div class="card">
+        <div class="controls-bar">
+          <button class="btn btn-success btn-sm" id="admin-btn-all-p" onclick="adminMarkAll('P')">সকলকে P দিন</button>
+          <button class="btn btn-warning btn-sm" id="admin-btn-offday" onclick="adminToggleOffDay()">Off Day পরিবর্তন</button>
+          <button class="btn btn-outline btn-sm" onclick="downloadPDFReport(activeAdminClassId, adminDate, 'monthly')">📄 PDF ডাউনলোড</button>
+          <button class="btn btn-outline btn-sm" onclick="exportClassCSV(activeAdminClassId, adminDate, 'monthly')">📊 CSV ডাউনলোড</button>
+        </div>
+
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 65px;">রোল</th>
+                <th>শিক্ষার্থীর নাম</th>
+                <th>ফোন (ঐচ্ছিক)</th>
+                <th style="width: 125px;">হাজিরা (P/A)</th>
+                <th style="width: 110px;">মোট কার্যদিবস</th>
+                <th style="width: 110px;">মোট অনুপস্থিত</th>
+                <th style="width: 75px;">হার</th>
+                <th style="width: 60px;">মুছুন</th>
+              </tr>
+            </thead>
+            <tbody id="admin-class-students-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Admin Add Student Modal -->
+  <div class="modal-backdrop" id="admin-add-modal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>➕ নতুন শিক্ষার্থী যুক্ত করুন</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeAdminAddModal()">✕</button>
+      </div>
+      <form onsubmit="saveAdminNewStudent(event)">
+        <div class="form-group" style="margin-bottom: 10px;">
+          <label>রোল নম্বর *</label>
+          <input type="text" id="adm-st-roll" required>
+        </div>
+        <div class="form-group" style="margin-bottom: 10px;">
+          <label>শিক্ষার্থীর নাম *</label>
+          <input type="text" id="adm-st-name" required>
+        </div>
+        <div class="form-group" style="margin-bottom: 10px;">
+          <label>ফোন নম্বর (ঐচ্ছিক)</label>
+          <input type="tel" id="adm-st-phone">
+        </div>
+        <div style="display: flex; gap: 10px; margin-bottom: 14px;">
+          <div class="form-group">
+            <label>পূর্বের উপস্থিত কার্যদিবস</label>
+            <input type="number" id="adm-st-p" value="0" min="0">
+          </div>
+          <div class="form-group">
+            <label>পূর্বের অনুপস্থিত দিন</label>
+            <input type="number" id="adm-st-a" value="0" min="0">
+          </div>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 8px;">
+          <button type="button" class="btn btn-outline" onclick="closeAdminAddModal()">বাতিল</button>
+          <button type="submit" class="btn btn-primary">সংরক্ষণ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    let adminDate = getTodayStr();
+    let activeAdminClassId = null;
+
+    function initAdmin() {
+      document.getElementById('admin-date').value = adminDate;
+      renderAdminDashboard();
+
+      // Live refresh every 3 seconds + instant storage event listener
+      setInterval(() => {
+        if (!activeAdminClassId) renderAdminDashboard();
+      }, 3000);
+
+      window.addEventListener('storage', () => {
+        if (activeAdminClassId) renderAdminClassStudents();
+        else renderAdminDashboard();
+      });
+    }
+
+    function renderAdminDashboard() {
+      adminDate = document.getElementById('admin-date').value || getTodayStr();
+      const db = loadDB();
+      const isOff = isEffectiveOffDay(db, adminDate);
+      const dayName = getDayNameEnglish(adminDate);
+
+      document.getElementById('admin-day-status').textContent = isOff
+        ? `📅 ${adminDate} (${dayName}) — Off Day`
+        : `✅ ${adminDate} (${dayName}) — Working Day`;
+
+      let grandTotal = 0;
+      let grandPresent = 0;
+      let grandAbsent = 0;
+
+      const tbody = document.getElementById('admin-classes-tbody');
+      const barsContainer = document.getElementById('class-stats-bars');
+      tbody.innerHTML = '';
+      barsContainer.innerHTML = '';
+
+      CLASSES.forEach(cls => {
+        const students = db.students[cls.id] || [];
+        const total = students.length;
+        let p = 0, a = 0, unmarked = 0;
+
+        students.forEach(st => {
+          const status = db.attendance[adminDate]?.[cls.id]?.[st.id];
+          if (status === 'P') p++;
+          else if (status === 'A') a++;
+          else unmarked++;
+        });
+
+        grandTotal += total;
+        grandPresent += p;
+        grandAbsent += a;
+
+        const rate = total > 0 ? Math.round((p / total) * 100) : 0;
+        const absentRate = total > 0 ? Math.round((a / total) * 100) : 0;
+
+        // Table Row
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${cls.name}</strong></td>
+          <td>${total} জন</td>
+          <td style="color: var(--success); font-weight: 700;">${p}</td>
+          <td style="color: var(--danger); font-weight: 700;">${a}</td>
+          <td style="color: var(--text-muted);">${unmarked}</td>
+          <td>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <strong>${rate}%</strong>
+              <div class="progress-bar-bg" style="width:70px; margin:0;">
+                <div class="progress-bar-fill" style="width:${rate}%;"></div>
+              </div>
+            </div>
+          </td>
+          <td>
+            <button class="btn btn-primary btn-sm" onclick="enterClassAsAdmin('${cls.id}')">প্রবেশ করুন ➔</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+
+        // Statistics Visual Bar
+        const barRow = document.createElement('div');
+        barRow.innerHTML = `
+          <div style="display:flex; justify-content:space-between; font-size:0.86rem; font-weight:600;">
+            <span>${cls.name} (${total} জন)</span>
+            <span>
+              <span style="color:var(--success);">উপস্থিত: ${p} (${rate}%)</span> |
+              <span style="color:var(--danger);">অনুপস্থিত: ${a} (${absentRate}%)</span>
+            </span>
+          </div>
+          <div style="display:flex; height:10px; background:#e2e8f0; border-radius:8px; overflow:hidden; margin-top:4px;">
+            <div style="width:${rate}%; background:var(--success);" title="Present ${rate}%"></div>
+            <div style="width:${absentRate}%; background:var(--danger);" title="Absent ${absentRate}%"></div>
+          </div>
+        `;
+        barsContainer.appendChild(barRow);
+      });
+
+      const overallRate = grandTotal > 0 ? Math.round((grandPresent / grandTotal) * 100) : 0;
+      document.getElementById('stat-total-students').textContent = grandTotal;
+      document.getElementById('stat-total-present').textContent = grandPresent;
+      document.getElementById('stat-total-absent').textContent = grandAbsent;
+      document.getElementById('stat-attendance-rate').textContent = `${overallRate}%`;
+    }
+
+    function enterClassAsAdmin(classId) {
+      activeAdminClassId = classId;
+      const cls = CLASSES.find(c => c.id === classId);
+      document.getElementById('admin-detail-class-title').textContent = `${cls.name} (${adminDate})`;
+      document.getElementById('admin-main-view').style.display = 'none';
+      document.getElementById('admin-class-detail-view').style.display = 'block';
+      renderAdminClassStudents();
+    }
+
+    function closeAdminClassView() {
+      activeAdminClassId = null;
+      document.getElementById('admin-class-detail-view').style.display = 'none';
+      document.getElementById('admin-main-view').style.display = 'block';
+      renderAdminDashboard();
+    }
+
+    function renderAdminClassStudents() {
+      const db = loadDB();
+      const isOff = isEffectiveOffDay(db, adminDate);
+      document.getElementById('admin-btn-offday').textContent = isOff ? 'Off Day চালু আছে (ক্লাস খুলুন)' : 'Off Day সেট করুন';
+      document.getElementById('admin-btn-all-p').disabled = isOff;
+
+      const tbody = document.getElementById('admin-class-students-tbody');
+      const students = [...(db.students[activeAdminClassId] || [])].sort((a, b) => Number(a.roll) - Number(b.roll));
+
+      if (students.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding: 20px;">কোনো শিক্ষার্থী নেই।</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = '';
+      students.forEach(st => {
+        const status = db.attendance[adminDate]?.[activeAdminClassId]?.[st.id] || '';
+        const stats = getStudentStats(db, activeAdminClassId, st);
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${st.roll}</strong></td>
+          <td><strong>${st.name}</strong></td>
+          <td>${st.phone || '-'}</td>
+          <td>
+            <div class="pa-group">
+              <button class="btn-pa p-btn ${status === 'P' ? 'active' : ''}" ${isOff ? 'disabled' : ''} onclick="adminMark('${st.id}', 'P')">P</button>
+              <button class="btn-pa a-btn ${status === 'A' ? 'active' : ''}" ${isOff ? 'disabled' : ''} onclick="adminMark('${st.id}', 'A')">A</button>
+            </div>
+          </td>
+          <td><input type="number" class="num-input" min="0" value="${stats.totalP}" onchange="adminUpdateDays('${st.id}', 'P', this.value)"></td>
+          <td><input type="number" class="num-input" min="0" value="${stats.totalA}" onchange="adminUpdateDays('${st.id}', 'A', this.value)"></td>
+          <td><strong>${stats.percent}%</strong></td>
+          <td><button class="btn btn-outline btn-sm" style="color:var(--danger);" onclick="adminDeleteStudent('${st.id}')">🗑️</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function adminMark(studentId, status) {
+      const db = loadDB();
+      if (isEffectiveOffDay(db, adminDate)) return;
+      if (!db.attendance[adminDate]) db.attendance[adminDate] = {};
+      if (!db.attendance[adminDate][activeAdminClassId]) db.attendance[adminDate][activeAdminClassId] = {};
+
+      if (db.attendance[adminDate][activeAdminClassId][studentId] === status) {
+        delete db.attendance[adminDate][activeAdminClassId][studentId];
+      } else {
+        db.attendance[adminDate][activeAdminClassId][studentId] = status;
+      }
+      saveDB(db);
+      renderAdminClassStudents();
+    }
+
+    function adminMarkAll(status) {
+      const db = loadDB();
+      if (isEffectiveOffDay(db, adminDate)) return;
+      if (!db.attendance[adminDate]) db.attendance[adminDate] = {};
+      if (!db.attendance[adminDate][activeAdminClassId]) db.attendance[adminDate][activeAdminClassId] = {};
+
+      (db.students[activeAdminClassId] || []).forEach(st => {
+        db.attendance[adminDate][activeAdminClassId][st.id] = status;
+      });
+      saveDB(db);
+      renderAdminClassStudents();
+      showToast('সকলকে উপস্থিত (P) দেওয়া হয়েছে');
+    }
+
+    function adminToggleOffDay() {
+      const db = loadDB();
+      db.offDayOverrides[adminDate] = !isEffectiveOffDay(db, adminDate);
+      saveDB(db);
+      renderAdminClassStudents();
+    }
+
+    function adminUpdateDays(studentId, type, newVal) {
+      const val = Math.max(0, parseInt(newVal, 10) || 0);
+      const db = loadDB();
+      const st = (db.students[activeAdminClassId] || []).find(s => s.id === studentId);
+      if (!st) return;
+      const stats = getStudentStats(db, activeAdminClassId, st);
+      if (type === 'P') st.manualPresent = val - stats.recordedP;
+      else st.manualAbsent = val - stats.recordedA;
+      saveDB(db);
+      renderAdminClassStudents();
+    }
+
+    function openAdminAddModal() {
+      document.getElementById('admin-add-modal').classList.add('open');
+    }
+    function closeAdminAddModal() {
+      document.getElementById('admin-add-modal').classList.remove('open');
+    }
+    function saveAdminNewStudent(e) {
+      e.preventDefault();
+      const db = loadDB();
+      db.students[activeAdminClassId].push({
+        id: 'st_' + Date.now(),
+        roll: document.getElementById('adm-st-roll').value.trim(),
+        name: document.getElementById('adm-st-name').value.trim(),
+        phone: document.getElementById('adm-st-phone').value.trim(),
+        manualPresent: parseInt(document.getElementById('adm-st-p').value, 10) || 0,
+        manualAbsent: parseInt(document.getElementById('adm-st-a').value, 10) || 0
+      });
+      saveDB(db);
+      closeAdminAddModal();
+      renderAdminClassStudents();
+      showToast('নতুন শিক্ষার্থী যুক্ত হয়েছে!');
+    }
+
+    function adminDeleteStudent(studentId) {
+      if (!confirm('শিক্ষার্থীর তথ্য মুছে ফেলবেন?')) return;
+      const db = loadDB();
+      db.students[activeAdminClassId] = db.students[activeAdminClassId].filter(s => s.id !== studentId);
+      saveDB(db);
+      renderAdminClassStudents();
+    }
+
+    function handleRestore(input) {
+      if (input.files && input.files[0]) {
+        restoreBackupJSON(input.files[0], () => renderAdminDashboard());
+      }
+    }
+
+    initAdmin();
+  </script>
+</body>
+</html>
